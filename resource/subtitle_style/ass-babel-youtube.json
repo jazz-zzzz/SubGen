@@ -1,0 +1,24 @@
+{
+  "name": "babel-youtube",
+  "description": "Babel YouTube bilingual style: semi-transparent black box (rgba 0,0,0,0.5), crisp white text, subtle shadow",
+  "mode": "ass",
+  "font_name": "Noto Sans SC",
+  "font_size": 36,
+  "primary_color": "#ffffff",
+  "outline_color": "#80000000",
+  "back_color": "#60000000",
+  "outline_width": 6.0,
+  "shadow": 1.5,
+  "border_style": 3,
+  "bold": false,
+  "spacing": 1.0,
+  "margin_bottom": 36,
+  "secondary": {
+    "font_name": "Noto Sans SC",
+    "font_size": 28,
+    "color": "#f0f0f0",
+    "outline_color": "#80000000",
+    "outline_width": 5.0,
+    "spacing": 0.5
+  }
+}

@@ -100,10 +100,11 @@ def run(args: Namespace, config: dict) -> int:
         if not quiet:
             output.info(f"Step {current_step}/{total_steps}: Processing subtitles...")
 
-        processed_path = str(out_dir / f"{path.stem}_processed.srt")
+        out_fmt = get(config, "output.format", "srt")
+        processed_path = str(out_dir / f"{path.stem}_processed.{out_fmt}")
         sub_args = Namespace(
             input=subtitle_path, output=processed_path,
-            format=get(config, "output.format", "srt"),
+            format=out_fmt,
             no_optimize=no_optimize, no_translate=no_translate, no_split=no_split,
             verbose=verbose, quiet=quiet, config=getattr(args, "config", None),
             api_key=getattr(args, "api_key", None),

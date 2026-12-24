@@ -4,13 +4,8 @@ from __future__ import annotations
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QFrame, QHBoxLayout, QLabel
-from qfluentwidgets import (
-    BodyLabel,
-    FluentIcon as FIF,
-    SettingCard,
-    SwitchButton,
-    isDarkTheme,
-)
+from qfluentwidgets import BodyLabel, SettingCard, SwitchButton, isDarkTheme
+from qfluentwidgets import FluentIcon as FIF
 
 from videocaptioner.ui.common.ollama_controller import ollama_controller
 

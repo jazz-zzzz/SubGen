@@ -4,17 +4,14 @@ on:
   pull_request:
   push:
     branches:
-      - master
       - main
-      - dev
+  workflow_dispatch:
 
 jobs:
   python:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - uses: astral-sh/setup-uv@v4
         with:

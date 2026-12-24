@@ -1,5 +1,6 @@
 import logging
 import os
+import sys
 from pathlib import Path
 
 try:
@@ -24,7 +25,12 @@ _PROJECT_ROOT = _PACKAGE_DIR.parent
 # Development mode: resource/ exists next to the package
 _IS_DEV = (_PROJECT_ROOT / "resource").is_dir()
 
-if _IS_DEV:
+if getattr(sys, "frozen", False):
+    ROOT_PATH = Path(sys.executable).resolve().parent
+    RESOURCE_PATH = ROOT_PATH / "resource"
+    APPDATA_PATH = ROOT_PATH / "AppData"
+    WORK_PATH = ROOT_PATH / "work-dir"
+elif _IS_DEV:
     ROOT_PATH = _PROJECT_ROOT
     RESOURCE_PATH = ROOT_PATH / "resource"
     APPDATA_PATH = ROOT_PATH / "AppData"

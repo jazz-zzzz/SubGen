@@ -1,0 +1,158 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check videocaptioner/
+
+      - name: Type check (CLI)
+        run: uv run pyright videocaptioner/cli/
+
+      - name: Unit tests
+        run: uv run pytest tests/test_cli tests/test_dubbing -q
+
+  build-python:
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build wheel & sdist
+        run: uv build
+
+      - name: Upload Python dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/
+
+  build-windows:
+    needs: quality
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Generate SubGen.ico
+        shell: pwsh
+        run: |
+          uv run python -c "from PIL import Image; Image.open('resource/assets/logo.png').convert('RGBA').save('SubGen.ico', format='ICO', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+
+      - name: Build SubGen.exe (PyInstaller onedir)
+        shell: pwsh
+        run: |
+          uv run --with pyinstaller pyinstaller `
+            --noconfirm --clean --onedir --windowed `
+            --name SubGen `
+            --icon SubGen.ico `
+            --add-data "videocaptioner/core/prompts;videocaptioner/core/prompts" `
+            --add-data "videocaptioner/resources;videocaptioner/resources" `
+            --collect-data qfluentwidgets `
+            --hidden-import winreg `
+            --hidden-import videocaptioner.ui.main `
+            scripts/launch_subgen.py
+
+      - name: Package portable Windows zip
+        shell: pwsh
+        run: |
+          $tag = if ("${{ inputs.tag }}" -ne "") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          $outDir = "dist/SubGen"
+          Copy-Item -Recurse -Force "resource" (Join-Path $outDir "resource")
+          Copy-Item -Force "README.md", "LICENSE" $outDir
+          New-Item -ItemType Directory -Force -Path "release-artifacts" | Out-Null
+          $zipPath = "release-artifacts/SubGen-$tag-win64.zip"
+          Compress-Archive -Path "$outDir/*" -DestinationPath $zipPath -Force
+          Get-Item $zipPath | Select-Object Name, @{N='MB';E={[math]::Round($_.Length/1MB,1)}}
+
+      - name: Upload Windows dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-dist
+          path: release-artifacts/*.zip
+
+  release:
+    needs: [build-python, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download Python artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: release-files/
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-dist
+          path: release-files/
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          ls -lh release-files/
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-files/* --clobber
+          else
+            gh release create "$TAG" release-files/* \
+              --title "SubGen $TAG" \
+              --generate-notes
+          fi

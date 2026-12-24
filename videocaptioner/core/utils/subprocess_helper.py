@@ -47,11 +47,21 @@ class StreamReader:
             self.threads.append(stderr_thread)
 
     def _read_stream(self, stream, stream_name: str) -> None:
-        """Reading流并放入队列"""
+        """Reading流并放入队列（同时支持 \\n 与 tqdm/进度条的 \\r 刷新）"""
         try:
-            for line in iter(stream.readline, ""):
-                if line:
-                    self.output_queue.put((stream_name, line))
+            buf = ""
+            while True:
+                ch = stream.read(1)
+                if not ch:
+                    if buf:
+                        self.output_queue.put((stream_name, buf))
+                    break
+                if ch in ("\n", "\r"):
+                    if buf:
+                        self.output_queue.put((stream_name, buf))
+                        buf = ""
+                else:
+                    buf += ch
         except Exception as e:
             logger.debug(f"Reading {stream_name} ended: {e}")
         finally:

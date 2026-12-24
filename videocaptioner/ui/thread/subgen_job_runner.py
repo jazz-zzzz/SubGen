@@ -244,12 +244,17 @@ class SubGenPipelineWorker(QObject):
             update_stage("transcribe")
             lang_code = LANGUAGES.get(job.language_label, "")
             asr_model_label = cfg.faster_whisper_model.value.value
+            batch_hint = (
+                f"{cfg.faster_whisper_batch_size.value} 路并行 GPU"
+                if job.batched
+                else cfg.faster_whisper_vad_method.value.value
+            )
             self.progressUpdated.emit(
                 job.job_id,
                 1,
                 "GPU 听写",
-                f"正在使用 {asr_model_label} ({cfg.faster_whisper_vad_method.value.value}) 听写...",
-                5,
+                f"正在加载 {asr_model_label} ({batch_hint}) 听写中...",
+                -1,
             )
 
             def _asr_progress(pct: int, msg: str):
@@ -257,12 +262,23 @@ class SubGenPipelineWorker(QObject):
                     if self._active_asr is not None:
                         self._active_asr.cancel()
                     return
+                pct_int = max(0, min(100, int(pct)))
+                # 在真正收到子进程进度百分比前，保持平滑流动进度条，避免停在 5% 显得卡死
+                if pct_int <= 5:
+                    self.progressUpdated.emit(
+                        job.job_id,
+                        1,
+                        "GPU 听写",
+                        f"GPU 听写中 ({asr_model_label} · {batch_hint})...",
+                        -1,
+                    )
+                    return
                 self.progressUpdated.emit(
                     job.job_id,
                     1,
                     "GPU 听写",
-                    f"GPU 听写中 ({asr_model_label}) · {pct}%",
-                    max(0, min(100, int(pct))),
+                    f"GPU 听写中 ({asr_model_label}) · {pct_int}%",
+                    pct_int,
                 )
 
             if cfg.transcribe_model.value == TranscribeModelEnum.FASTER_WHISPER:

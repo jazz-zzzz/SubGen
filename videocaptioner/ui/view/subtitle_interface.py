@@ -633,6 +633,14 @@ class SubtitleInterface(QWidget):
     def load_subtitle_file(self, file_path: str) -> None:
         self.subtitle_path = file_path
         asr_data = ASRData.from_subtitle_file(file_path)
+        # 当 ASS 由「译文在上」导出时，Default 为译文、Secondary 为原文，加载进微调表时还原为 原文 / 译文 两列
+        if (
+            file_path.lower().endswith(".ass")
+            and cfg.subtitle_layout.value == SubtitleLayoutEnum.TRANSLATE_ON_TOP
+            and any(seg.translated_text for seg in asr_data.segments)
+        ):
+            for seg in asr_data.segments:
+                seg.text, seg.translated_text = seg.translated_text, seg.text
         self.model._data = asr_data.to_json()
         self.model.layoutChanged.emit()
         self.status_label.setText(self.tr("已加载文件"))
@@ -693,11 +701,7 @@ class SubtitleInterface(QWidget):
             if not self.model._data:
                 return
             ass_style_name = cfg.subtitle_style_name.value
-            ass_style_path = SUBTITLE_STYLE_PATH / f"{ass_style_name}.txt"
-            if ass_style_path.exists():
-                subtitle_style_srt = ass_style_path.read_text(encoding="utf-8")
-            else:
-                subtitle_style_srt = None
+            subtitle_style_srt = get_subtitle_style(ass_style_name) or ""
             temp_srt_path = os.path.join(tempfile.gettempdir(), "temp_subtitle.ass")
             asr_data = ASRData.from_json(self.model._data)
             asr_data.save(

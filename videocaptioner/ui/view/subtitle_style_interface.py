@@ -701,6 +701,7 @@ class SubtitleStyleInterface(QWidget):
         layout_enum = SubtitleLayoutEnum(layout)
         cfg.subtitle_layout.value = layout_enum
         self.layoutCard.setCurrentText(layout)
+        self.updatePreview()
 
     def on_render_mode_changed_external(self, mode_text: str):
         """处理外部渲染模式变更（从视频合成界面同步）"""

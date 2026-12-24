@@ -132,6 +132,8 @@ class BaseTranslator(ABC):
                 cached_result = None
                 self._cache.delete(cache_key)
             if cached_result is not None:
+                if self.update_callback:
+                    self.update_callback(cached_result)
                 return cached_result
 
             result = self._translate_chunk(chunk)

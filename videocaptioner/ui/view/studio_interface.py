@@ -47,6 +47,7 @@ from qfluentwidgets import (
 from videocaptioner.config import VERSION
 from videocaptioner.core.asr.asr_data import ASRData
 from videocaptioner.core.entities import (
+    SubtitleLayoutEnum,
     SupportedAudioFormats,
     SupportedVideoFormats,
     VideoInfo,
@@ -577,9 +578,10 @@ class StudioInterface(QWidget):
         prev_layout.addLayout(prev_hdr)
 
         self.preview_table = TableWidget(preview_card)
-        self.preview_table.setColumnCount(3)
-        self.preview_table.setHorizontalHeaderLabels(["#", "时间轴", "双语字幕预览（译文 / 原文）"])
+        self.preview_table.setColumnCount(4)
+        self.preview_table.setHorizontalHeaderLabels(["#", "时间轴", "译文", "原文"])
         self.preview_table.verticalHeader().setVisible(False)
+        self.preview_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
         self.preview_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.preview_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.preview_table.setWordWrap(True)
@@ -590,8 +592,9 @@ class StudioInterface(QWidget):
         hdr.setSectionResizeMode(0, QHeaderView.Fixed)
         hdr.setSectionResizeMode(1, QHeaderView.Fixed)
         hdr.setSectionResizeMode(2, QHeaderView.Stretch)
-        self.preview_table.setColumnWidth(0, 44)
-        self.preview_table.setColumnWidth(1, 132)
+        hdr.setSectionResizeMode(3, QHeaderView.Stretch)
+        self.preview_table.setColumnWidth(0, 42)
+        self.preview_table.setColumnWidth(1, 118)
 
         prev_layout.addWidget(self.preview_table, 1)
         right_layout.addWidget(preview_card, 1)
@@ -711,7 +714,14 @@ class StudioInterface(QWidget):
                 self.result_bar.show()
                 if not job.preview_rows and job.output_ass and Path(job.output_ass).exists():
                     try:
-                        job.preview_rows = asr_to_preview_rows(ASRData.from_subtitle_file(job.output_ass))
+                        reloaded = ASRData.from_subtitle_file(job.output_ass)
+                        if (
+                            cfg.subtitle_layout.value == SubtitleLayoutEnum.TRANSLATE_ON_TOP
+                            and any(seg.translated_text for seg in reloaded.segments)
+                        ):
+                            for seg in reloaded.segments:
+                                seg.text, seg.translated_text = seg.translated_text, seg.text
+                        job.preview_rows = asr_to_preview_rows(reloaded)
                     except Exception:
                         pass
                 self._render_preview(job.preview_rows, sum(1 for r in job.preview_rows if r[3]))
@@ -862,22 +872,28 @@ class StudioInterface(QWidget):
         for row_idx, (num, ts, orig, trans) in enumerate(rows):
             num_item = QTableWidgetItem(str(num))
             num_item.setTextAlignment(Qt.AlignCenter)
+            num_item.setForeground(QColor("#8E8E8E"))
+
             ts_item = QTableWidgetItem(ts)
             ts_item.setForeground(QColor("#9E9E9E"))
 
             if trans:
-                display = f"{trans}\n{orig}"
+                trans_item = QTableWidgetItem(trans)
+                trans_item.setForeground(QColor("#F5F5F5"))
             else:
-                display = orig
-            txt_item = QTableWidgetItem(display)
-            txt_item.setForeground(QColor("#F2F2F2" if trans else "#B8B8B8"))
+                trans_item = QTableWidgetItem("待翻译...")
+                trans_item.setForeground(QColor("#6E6E6E"))
+
+            orig_item = QTableWidgetItem(orig)
+            orig_item.setForeground(QColor("#B5BEC7"))
 
             self.preview_table.setItem(row_idx, 0, num_item)
             self.preview_table.setItem(row_idx, 1, ts_item)
-            self.preview_table.setItem(row_idx, 2, txt_item)
+            self.preview_table.setItem(row_idx, 2, trans_item)
+            self.preview_table.setItem(row_idx, 3, orig_item)
 
-        self.preview_table.resizeRowsToContents()
         self.preview_table.setUpdatesEnabled(True)
+        self.preview_table.resizeRowsToContents()
 
         if at_bottom and translated_count > 0:
             # Scroll to latest translated line

@@ -46,6 +46,9 @@ class FasterWhisperASR(BaseASR):
         vad_method: str = "",  # https://github.com/Purfview/whisper-standalone-win/discussions/231
         # 音频处理
         ff_mdx_kim2: bool = False,
+        # GPU 并行加速（30s 分块并行）
+        batched: bool = True,
+        batch_size: int = 16,
         # 文本处理参数
         one_word: int = 0,
         sentence: bool = False,
@@ -74,6 +77,8 @@ class FasterWhisperASR(BaseASR):
 
         # 音频处理参数
         self.ff_mdx_kim2 = ff_mdx_kim2
+        self.batched = batched
+        self.batch_size = max(1, int(batch_size))
 
         # 文本处理参数
         self.one_word = one_word
@@ -198,8 +203,14 @@ class FasterWhisperASR(BaseASR):
         # 完成的提示音
         cmd.extend(["--beep_off"])
 
-        # 检测 50 系显卡，添加 compute_type 参数
-        if is_rtx_50_series():
+        # GPU 提速参数：float16 + 标准 patience 1.0 + 可选 30 秒分块并行
+        if self.device == "cuda":
+            cmd.extend(["--compute_type", "float16", "--patience", "1.0"])
+            if self.batched and self.faster_whisper_program.startswith(
+                "faster-whisper-xxl"
+            ):
+                cmd.extend(["--batched", "--batch_size", str(self.batch_size)])
+        elif is_rtx_50_series():
             cmd.extend(["--compute_type", "float16"])
 
         return cmd

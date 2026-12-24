@@ -571,6 +571,8 @@ class TranscribeConfig:
     faster_whisper_vad_threshold: float = 0.5
     faster_whisper_vad_method: Optional[VadMethodEnum] = VadMethodEnum.SILERO_V3
     faster_whisper_ff_mdx_kim2: bool = False
+    faster_whisper_batched: bool = True
+    faster_whisper_batch_size: int = 16
     faster_whisper_one_word: bool = True
     faster_whisper_prompt: Optional[str] = None
 

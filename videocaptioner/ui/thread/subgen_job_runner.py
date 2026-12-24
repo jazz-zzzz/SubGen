@@ -60,6 +60,7 @@ class StudioJob:
     language_label: str = "自动检测"
     audio_track_index: int = 0
     vocal_separation: bool = False
+    batched: bool = True
     video_info: Optional[VideoInfo] = None
     output_srt: str = ""
     output_ass: str = ""
@@ -278,6 +279,8 @@ class SubGenPipelineWorker(QObject):
                     vad_threshold=cfg.faster_whisper_vad_threshold.value,
                     vad_method=cfg.faster_whisper_vad_method.value.value,
                     ff_mdx_kim2=job.vocal_separation,
+                    batched=job.batched,
+                    batch_size=cfg.faster_whisper_batch_size.value,
                     one_word=0,
                     prompt=cfg.faster_whisper_prompt.value or None,
                 )

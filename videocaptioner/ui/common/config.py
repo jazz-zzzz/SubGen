@@ -207,6 +207,13 @@ class Config(QConfig):
     faster_whisper_ff_mdx_kim2 = ConfigItem(
         "FasterWhisper", "FfMdxKim2", False, BoolValidator()
     )
+    # 30秒分块并行加速
+    faster_whisper_batched = ConfigItem(
+        "FasterWhisper", "Batched", True, BoolValidator()
+    )
+    faster_whisper_batch_size = RangeConfigItem(
+        "FasterWhisper", "BatchSize", 16, RangeValidator(1, 32)
+    )
     # 文本处理参数
     faster_whisper_one_word = ConfigItem(
         "FasterWhisper", "OneWord", True, BoolValidator()

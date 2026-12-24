@@ -268,10 +268,16 @@ class JobQueueCard(QFrame):
         self.mdx_check.setToolTip("开启 MDX-Net 降噪分离背景音，适合 BGM 很重的视频")
         self.mdx_check.stateChanged.connect(self._on_mdx_changed)
 
+        self.batched_check = CheckBox("并行加速", self)
+        self.batched_check.setChecked(job.batched)
+        self.batched_check.setToolTip("30 秒分块 16 路并行 GPU 听写（快 3–4 倍，默认开启；硬核长演讲可取消）")
+        self.batched_check.stateChanged.connect(self._on_batched_changed)
+
         params.addWidget(lang_lbl)
         params.addWidget(self.lang_combo)
         params.addWidget(self.track_combo)
         params.addSpacing(4)
+        params.addWidget(self.batched_check)
         params.addWidget(self.mdx_check)
         params.addStretch(1)
         root.addLayout(params)
@@ -291,6 +297,9 @@ class JobQueueCard(QFrame):
 
     def _on_mdx_changed(self, state: int) -> None:
         self.job.vocal_separation = state == Qt.Checked
+
+    def _on_batched_changed(self, state: int) -> None:
+        self.job.batched = state == Qt.Checked
 
     def set_selected(self, selected: bool) -> None:
         self._is_selected = selected
@@ -358,6 +367,7 @@ class JobQueueCard(QFrame):
         editable = self.job.status in {"pending", "failed", "cancelled"}
         self.lang_combo.setEnabled(editable)
         self.track_combo.setEnabled(editable)
+        self.batched_check.setEnabled(editable)
         self.mdx_check.setEnabled(editable)
         self.remove_btn.setVisible(self.job.status != "running")
         self.folder_btn.setVisible(self.job.status == "done")
@@ -647,6 +657,7 @@ class StudioInterface(QWidget):
                 file_path=p,
                 language_label=default_lang,
                 vocal_separation=bool(cfg.faster_whisper_ff_mdx_kim2.value),
+                batched=bool(cfg.faster_whisper_batched.value),
             )
             self._jobs.append(job)
             card = JobQueueCard(job, self.queue_container)

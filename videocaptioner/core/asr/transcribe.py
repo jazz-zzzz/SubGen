@@ -147,6 +147,8 @@ def _create_faster_whisper_asr(audio_path: str, config: TranscribeConfig) -> Fas
             else ""
         ),
         ff_mdx_kim2=config.faster_whisper_ff_mdx_kim2,
+        batched=config.faster_whisper_batched,
+        batch_size=config.faster_whisper_batch_size,
         one_word=config.faster_whisper_one_word,
         prompt=config.faster_whisper_prompt,
     )

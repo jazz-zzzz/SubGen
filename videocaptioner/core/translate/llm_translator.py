@@ -50,17 +50,23 @@ class LLMTranslator(BaseTranslator):
         # 转换为字典格式用于API调用
         subtitle_dict = {str(data.index): data.original_text for data in subtitle_chunk}
 
+        target_lang_name = (
+            self.target_language.value
+            if hasattr(self.target_language, "value")
+            else str(self.target_language)
+        )
+
         # 获取提示词
         if self.is_reflect:
             prompt = get_prompt(
                 "translate/reflect",
-                target_language=self.target_language,
+                target_language=target_lang_name,
                 custom_prompt=self.custom_prompt,
             )
         else:
             prompt = get_prompt(
                 "translate/standard",
-                target_language=self.target_language,
+                target_language=target_lang_name,
                 custom_prompt=self.custom_prompt,
             )
 
@@ -191,8 +197,13 @@ class LLMTranslator(BaseTranslator):
         self, subtitle_chunk: List[SubtitleProcessData]
     ) -> List[SubtitleProcessData]:
         """单条翻译模式"""
+        target_lang_name = (
+            self.target_language.value
+            if hasattr(self.target_language, "value")
+            else str(self.target_language)
+        )
         single_prompt = get_prompt(
-            "translate/single", target_language=self.target_language
+            "translate/single", target_language=target_lang_name
         )
 
         for data in subtitle_chunk:

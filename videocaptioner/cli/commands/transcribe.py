@@ -96,13 +96,15 @@ def run(args: Namespace, config: dict) -> int:
     wcpp_model_str = get(config, "transcribe.whisper_cpp.model", "large-v2")
     wcpp_model_enum = next((m for m in WhisperModelEnum if m.value == wcpp_model_str), None)
 
+    from videocaptioner.config import MODEL_PATH
+
     transcribe_config = TranscribeConfig(
         transcribe_model=asr_map.get(asr_engine),
         transcribe_language=language if language != "auto" else "",
         need_word_time_stamp=getattr(args, "word_timestamps", False),
         # FasterWhisper options
         faster_whisper_model=fw_model_enum,
-        faster_whisper_model_dir=None,
+        faster_whisper_model_dir=str(MODEL_PATH),
         faster_whisper_device=get(config, "transcribe.faster_whisper.device", "auto"),
         faster_whisper_vad_filter=get(config, "transcribe.faster_whisper.vad_filter", True),
         faster_whisper_vad_method=vad_enum,

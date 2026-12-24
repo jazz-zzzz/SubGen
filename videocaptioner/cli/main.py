@@ -101,10 +101,10 @@ def _build_transcribe_parser(subparsers) -> None:
     asr = p.add_argument_group("ASR options")
     asr.add_argument(
         "--asr",
-        choices=["bijian", "jianying", "whisper-api", "whisper-cpp"],
+        choices=["faster-whisper", "bijian", "jianying", "whisper-api", "whisper-cpp"],
         help="ASR engine (default: bijian). "
-             "bijian/jianying: free, no setup, Chinese & English only. "
-             "For other languages use whisper-api or whisper-cpp",
+             "faster-whisper: local GPU CUDA ASR; bijian/jianying: free Chinese & English only; "
+             "whisper-api/whisper-cpp: other Whisper backends",
     )
     asr.add_argument("--language", metavar="CODE",
                      help="Source language as ISO 639-1 code, or 'auto' (default: auto)")
@@ -342,7 +342,7 @@ def _build_process_parser(subparsers) -> None:
     pipe.add_argument("--dub", action="store_true", help="Generate dubbed audio/video after subtitle processing")
     pipe.add_argument("--dub-only", action="store_true", help="Output only the dubbed result, skipping subtitle burn/embedding")
 
-    pipe.add_argument("--asr", choices=["bijian", "jianying", "whisper-api", "whisper-cpp"],
+    pipe.add_argument("--asr", choices=["faster-whisper", "bijian", "jianying", "whisper-api", "whisper-cpp"],
                       help="ASR engine (default: bijian)")
     pipe.add_argument("--language", metavar="CODE",
                       help="Source language as ISO 639-1 code, or 'auto' (default: auto)")
@@ -480,10 +480,10 @@ def _build_doctor_parser(subparsers) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="videocaptioner",
-        description="AI-powered video captioning — transcribe speech, optimize and translate subtitles, "
-                    "then burn them into video with customizable styles (ASS or rounded background).",
-        epilog="Run 'videocaptioner <command> --help' for details on each command.",
+        prog="subgen",
+        description="SubGen — local GPU video captioning CLI: transcribe speech, optimize and translate subtitles, "
+                    "then burn or export with customizable styles (ASS or rounded background).",
+        epilog="Run 'subgen <command> --help' for details on each command.",
     )
     parser.add_argument("--version", action="version", version=_get_version())
 
@@ -507,9 +507,13 @@ def _get_version() -> str:
     # Read version without importing config.py (avoids side effects)
     try:
         import importlib.metadata
-        return f"videocaptioner {importlib.metadata.version('videocaptioner')}"
+        return f"subgen {importlib.metadata.version('subgen')}"
     except Exception:
-        return "videocaptioner (version unknown)"
+        try:
+            from videocaptioner._version import __version__
+            return f"subgen {__version__}"
+        except Exception:
+            return "subgen (version unknown)"
 
 
 # ── Command runners ──────────────────────────────────────────────────────────

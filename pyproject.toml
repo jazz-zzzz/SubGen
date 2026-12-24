@@ -49,7 +49,8 @@ Repository = "https://github.com/jazz-zzzz/SubGen"
 Issues = "https://github.com/jazz-zzzz/SubGen/issues"
 
 [project.scripts]
-subgen = "videocaptioner.ui.main:main"
+subgen = "videocaptioner.cli.main:main"
+subgen-gui = "videocaptioner.ui.main:main"
 videocaptioner = "videocaptioner.cli.main:main"
 videocaptioner-gui = "videocaptioner.ui.main:main"
 

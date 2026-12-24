@@ -1,6 +1,8 @@
 """LLM 翻译器（使用 OpenAI）"""
 
 import json
+import re
+import threading
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import json_repair
@@ -11,6 +13,8 @@ from videocaptioner.core.prompts import get_prompt
 from videocaptioner.core.translate.base import BaseTranslator, SubtitleProcessData, logger
 from videocaptioner.core.translate.types import TargetLanguage
 from videocaptioner.core.utils.cache import generate_cache_key
+
+_KANA_RE = re.compile(r"[\u3040-\u309F\u30A0-\u30FF]")
 
 
 class LLMTranslator(BaseTranslator):
@@ -38,6 +42,73 @@ class LLMTranslator(BaseTranslator):
         self.model = model
         self.custom_prompt = custom_prompt
         self.is_reflect = is_reflect
+        self._context_lock = threading.Lock()
+        self._recent_context: List[Tuple[str, str]] = []  # last 3 (orig, trans) pairs
+
+    def _build_effective_custom_prompt(self) -> str:
+        parts = []
+        if self.custom_prompt and self.custom_prompt.strip():
+            parts.append(self.custom_prompt.strip())
+        with self._context_lock:
+            recent = list(self._recent_context)
+        if recent:
+            ctx_lines = "\n".join(f"- {orig} => {trans}" for orig, trans in recent)
+            parts.append(
+                "Previous lines (read-only context for consistent character names, gender/pronouns, and tone; do NOT include these in output JSON):\n"
+                + ctx_lines
+            )
+        return "\n\n".join(parts)
+
+    def _record_context(self, chunk: List[SubtitleProcessData]) -> None:
+        pairs = [
+            (d.original_text.strip(), d.translated_text.strip())
+            for d in chunk
+            if d.original_text.strip() and d.translated_text.strip()
+        ]
+        if not pairs:
+            return
+        with self._context_lock:
+            self._recent_context = (self._recent_context + pairs)[-3:]
+
+    def _is_chinese_target(self) -> bool:
+        val = (
+            self.target_language.value
+            if hasattr(self.target_language, "value")
+            else str(self.target_language)
+        )
+        return "中文" in val or "chinese" in val.lower()
+
+    def _fix_kana_leaks(self, subtitle_chunk: List[SubtitleProcessData]) -> None:
+        """Re-translate individual lines if Japanese kana leaked into Chinese output."""
+        if not self._is_chinese_target():
+            return
+        target_lang_name = (
+            self.target_language.value
+            if hasattr(self.target_language, "value")
+            else str(self.target_language)
+        )
+        fix_sys = (
+            f"You are a professional {target_lang_name} subtitle translator.\n"
+            f"Translate the text completely into natural {target_lang_name}. "
+            f"Convert all Japanese names and words into Chinese characters (zero hiragana or katakana left). "
+            f"Return ONLY the translated text."
+        )
+        for data in subtitle_chunk:
+            if data.translated_text and _KANA_RE.search(data.translated_text):
+                try:
+                    resp = call_llm(
+                        messages=[
+                            {"role": "system", "content": fix_sys},
+                            {"role": "user", "content": data.original_text},
+                        ],
+                        model=self.model,
+                        temperature=0.2,
+                    )
+                    fixed = resp.choices[0].message.content.strip()
+                    if fixed and not _KANA_RE.search(fixed):
+                        data.translated_text = fixed
+                except Exception as exc:
+                    logger.debug("Kana leak retry ignored for #%s: %s", data.index, exc)
 
     def _translate_chunk(
         self, subtitle_chunk: List[SubtitleProcessData]
@@ -55,19 +126,20 @@ class LLMTranslator(BaseTranslator):
             if hasattr(self.target_language, "value")
             else str(self.target_language)
         )
+        effective_custom_prompt = self._build_effective_custom_prompt()
 
         # 获取提示词
         if self.is_reflect:
             prompt = get_prompt(
                 "translate/reflect",
                 target_language=target_lang_name,
-                custom_prompt=self.custom_prompt,
+                custom_prompt=effective_custom_prompt,
             )
         else:
             prompt = get_prompt(
                 "translate/standard",
                 target_language=target_lang_name,
-                custom_prompt=self.custom_prompt,
+                custom_prompt=effective_custom_prompt,
             )
 
         try:
@@ -87,7 +159,10 @@ class LLMTranslator(BaseTranslator):
             for data in subtitle_chunk:
                 data.translated_text = processed_result.get(
                     str(data.index), data.original_text
-                )
+                ).strip()
+
+            self._fix_kana_leaks(subtitle_chunk)
+            self._record_context(subtitle_chunk)
             return subtitle_chunk
         except openai.RateLimitError as e:
             logger.error(f"OpenAI Rate Limit Error: {str(e)}")
@@ -191,6 +266,26 @@ class LLMTranslator(BaseTranslator):
                         f"Key '{key}': missing 'native_translation' field. Found keys: {available_keys}. Must include 'native_translation'.",
                     )
 
+        # 禁止模型合并行导致某条译文留空
+        empty_keys = [
+            k
+            for k, orig in subtitle_dict.items()
+            if orig.strip()
+            and (
+                (not self.is_reflect and not str(response_dict.get(k, "")).strip())
+                or (
+                    self.is_reflect
+                    and isinstance(response_dict.get(k), dict)
+                    and not str(response_dict[k].get("native_translation", "")).strip()
+                )
+            )
+        ]
+        if empty_keys:
+            return (
+                False,
+                f"Empty translations for keys {sort_keys(empty_keys)} — do NOT merge adjacent subtitles; every key must have its own non-empty translation",
+            )
+
         return True, ""
 
     def _translate_chunk_single(
@@ -229,4 +324,4 @@ class LLMTranslator(BaseTranslator):
         chunk_key = generate_cache_key(chunk)
         lang = self.target_language.value
         model = self.model
-        return f"{class_name}:{chunk_key}:{lang}:{model}"
+        return f"{class_name}:v2:{chunk_key}:{lang}:{model}"

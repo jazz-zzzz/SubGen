@@ -203,9 +203,20 @@ class FasterWhisperASR(BaseASR):
         # 完成的提示音
         cmd.extend(["--beep_off"])
 
-        # GPU 提速参数：float16 + 标准 patience 1.0 + 可选 30 秒分块并行
+        # GPU 提速参数：float16 + 标准 patience 1.0 + 抗幻觉阈值 + 可选 30 秒分块并行
         if self.device == "cuda":
-            cmd.extend(["--compute_type", "float16", "--patience", "1.0"])
+            cmd.extend(
+                [
+                    "--compute_type",
+                    "float16",
+                    "--patience",
+                    "1.0",
+                    "--no_speech_threshold",
+                    "0.55",
+                    "--compression_ratio_threshold",
+                    "2.2",
+                ]
+            )
             if self.batched and self.faster_whisper_program.startswith(
                 "faster-whisper-xxl"
             ):
@@ -215,6 +226,30 @@ class FasterWhisperASR(BaseASR):
 
         return cmd
 
+    def _is_gibberish_hallucination(self, seg: ASRDataSeg) -> bool:
+        """Detect obvious Whisper hallucination segments (impossible bursts & cross-script noise)."""
+        text = seg.text.strip()
+        if not text:
+            return True
+
+        duration_ms = seg.end_time - seg.start_time
+        # 0ms ghost cues or physically impossible burst (>24 chars/sec under 250ms)
+        if duration_ms <= 80:
+            return True
+        if duration_ms < 250 and len(text) > 6:
+            return True
+
+        # Cross-script gibberish when source language is CJK (e.g. Spanish 'habían' or random English noise)
+        if self.language in {"ja", "zh", "ko"}:
+            if re.search(r"[áéíóúñüàèìòùç¿¡]", text, re.IGNORECASE):
+                return True
+            # 2+ lowercase multi-letter Latin words mixed into CJK speech (keep ALL-CAPS acronyms like GPU/AI/TV)
+            lower_latin_words = re.findall(r"\b[a-z]{3,}\b", text)
+            if len(lower_latin_words) >= 2:
+                return True
+
+        return False
+
     def _make_segments(self, resp_data: str) -> List[ASRDataSeg]:
         asr_data = ASRData.from_srt(resp_data)
 
@@ -222,8 +257,13 @@ class FasterWhisperASR(BaseASR):
         hallucination_keywords = [
             "请不吝点赞 订阅 转发",
             "打赏支持明镜",
+            "ご視聴ありがとうございました",
+            "チャンネル登録",
+            "高評価お願いします",
+            "Subtitles by",
+            "Amara.org",
         ]
-        # 过滤掉音乐标记和幻觉文本
+        # 过滤掉音乐标记、畸形时间戳和明显幻觉文本
         filtered_segments = []
         for seg in asr_data.segments:
             text = seg.text.strip()
@@ -235,6 +275,21 @@ class FasterWhisperASR(BaseASR):
             # 跳过包含幻觉关键词的文本
             if any(keyword in text for keyword in hallucination_keywords):
                 continue
+
+            # 跳过 Whisper 畸形时间戳与跨语种乱码幻觉
+            if self._is_gibberish_hallucination(seg):
+                logger.debug(
+                    "Filtered Whisper hallucination [%d-%dms]: %s",
+                    seg.start_time,
+                    seg.end_time,
+                    text,
+                )
+                continue
+
+            # 收紧被过度拉伸的稀疏字幕（例如 9 个字持续 25 秒）
+            duration_ms = seg.end_time - seg.start_time
+            if duration_ms > 10000 and (duration_ms / max(1, len(text))) > 1200:
+                seg.end_time = seg.start_time + max(3500, min(8000, len(text) * 450))
 
             filtered_segments.append(seg)
 

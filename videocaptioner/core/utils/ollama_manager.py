@@ -93,6 +93,16 @@ def ensure_ollama_started(
     env = os.environ.copy()
     env.setdefault("OLLAMA_FLASH_ATTENTION", "1")
     env.setdefault("OLLAMA_KEEP_ALIVE", "5m")
+    if os.name == "nt" and not env.get("OLLAMA_MODELS"):
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as key:
+                val, _ = winreg.QueryValueEx(key, "OLLAMA_MODELS")
+                if val:
+                    env["OLLAMA_MODELS"] = str(val)
+        except Exception:
+            pass
     env["NO_PROXY"] = "127.0.0.1,localhost,::1"
     env["no_proxy"] = "127.0.0.1,localhost,::1"
 

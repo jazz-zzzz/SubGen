@@ -83,6 +83,8 @@ DEFAULTS: Dict[str, Any] = {
             "vad_method": "silero-v4-fw",
             "vad_threshold": 0.5,
             "voice_extraction": False,
+            "batched": True,
+            "batch_size": 16,
             "prompt": "",
         },
         "whisper_cpp": {

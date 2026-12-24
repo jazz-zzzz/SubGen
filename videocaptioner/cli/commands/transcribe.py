@@ -98,10 +98,18 @@ def run(args: Namespace, config: dict) -> int:
 
     from videocaptioner.config import MODEL_PATH
 
+    fw_batched = getattr(args, "fw_batched", None)
+    if fw_batched is None:
+        fw_batched = bool(get(config, "transcribe.faster_whisper.batched", True))
+    fw_batch_size = getattr(args, "fw_batch_size", None) or int(
+        get(config, "transcribe.faster_whisper.batch_size", 16)
+    )
+    need_word_ts = bool(getattr(args, "word_timestamps", False))
+
     transcribe_config = TranscribeConfig(
         transcribe_model=asr_map.get(asr_engine),
         transcribe_language=language if language != "auto" else "",
-        need_word_time_stamp=getattr(args, "word_timestamps", False),
+        need_word_time_stamp=need_word_ts,
         # FasterWhisper options
         faster_whisper_model=fw_model_enum,
         faster_whisper_model_dir=str(MODEL_PATH),
@@ -110,7 +118,9 @@ def run(args: Namespace, config: dict) -> int:
         faster_whisper_vad_method=vad_enum,
         faster_whisper_vad_threshold=get(config, "transcribe.faster_whisper.vad_threshold", 0.5),
         faster_whisper_ff_mdx_kim2=get(config, "transcribe.faster_whisper.voice_extraction", False),
-        faster_whisper_one_word=True,
+        faster_whisper_batched=fw_batched,
+        faster_whisper_batch_size=fw_batch_size,
+        faster_whisper_one_word=need_word_ts,
         faster_whisper_prompt=get(config, "transcribe.faster_whisper.prompt", ""),
         # WhisperCpp options
         whisper_model=wcpp_model_enum,
@@ -149,7 +159,8 @@ def run(args: Namespace, config: dict) -> int:
             from videocaptioner.core.utils.video_utils import video2audio
             temp_audio = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
             temp_audio.close()
-            if not video2audio(str(input_path), output=temp_audio.name):
+            audio_track_idx = int(getattr(args, "audio_track", 0) or 0)
+            if not video2audio(str(input_path), output=temp_audio.name, audio_track_index=audio_track_idx):
                 # Check if the temp file is empty (no audio track)
                 if os.path.getsize(temp_audio.name) == 0:
                     output.error("Input video has no audio track")

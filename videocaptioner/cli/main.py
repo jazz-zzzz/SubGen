@@ -110,6 +110,14 @@ def _build_transcribe_parser(subparsers) -> None:
                      help="Source language as ISO 639-1 code, or 'auto' (default: auto)")
     asr.add_argument("--word-timestamps", action="store_true",
                      help="Include word-level timestamps (for subtitle splitting)")
+    asr.add_argument("--audio-track", type=int, default=0, metavar="IDX",
+                     help="Audio stream index to extract from multi-track videos (0-based, default: 0)")
+    asr.add_argument("--batched", dest="fw_batched", action="store_true", default=None,
+                     help="Enable 30s batched GPU inference for Faster-Whisper-XXL (default: from config)")
+    asr.add_argument("--no-batched", dest="fw_batched", action="store_false",
+                     help="Disable batched GPU inference (serial VAD mode)")
+    asr.add_argument("--batch-size", dest="fw_batch_size", type=int, metavar="N",
+                     help="Batched GPU batch size (default: 16)")
     asr.add_argument("--whisper-api-key", metavar="KEY",
                      help="Whisper API key (for --asr whisper-api)")
     asr.add_argument("--whisper-api-base", metavar="URL",

@@ -181,6 +181,18 @@ def run(args: Namespace, config: dict) -> int:
             pct = min(int(_done_count / _total_count * 100), 95)
             progress.update(pct)
 
+    # Auto-manage local Ollama lifecycle when CLI uses local Ollama endpoint
+    _cli_started_ollama = False
+    if needs_llm and any(h in (llm_api_base or "") for h in ("127.0.0.1:11434", "localhost:11434")):
+        from videocaptioner.core.utils.ollama_manager import (
+            ensure_ollama_started,
+            is_ollama_running,
+        )
+
+        if not is_ollama_running():
+            if ensure_ollama_started():
+                _cli_started_ollama = True
+
     try:
         # 1. Split (if word-level timestamps available)
         if need_split and asr_data.is_word_timestamp():
@@ -238,10 +250,16 @@ def run(args: Namespace, config: dict) -> int:
             asr_data = translator.translate_subtitle(asr_data)
             asr_data.remove_punctuation()
 
-        # 4. Save
+        # 4. Save (apply configured ASS preset when exporting .ass)
         from videocaptioner.cli.validators import resolve_layout
         layout = resolve_layout(layout_str)
-        asr_data.save(save_path=output_path, layout=layout)
+        ass_style_str = ""
+        if str(output_path).lower().endswith(".ass"):
+            from videocaptioner.core.subtitle.style_manager import load_style
+            style_obj = load_style(get(config, "synthesize.style", "babel-youtube"), mode="ass")
+            if style_obj:
+                ass_style_str = style_obj.to_ass_string()
+        asr_data.save(save_path=output_path, ass_style=ass_style_str, layout=layout)
 
         if progress:
             n = len(asr_data.segments)
@@ -259,3 +277,7 @@ def run(args: Namespace, config: dict) -> int:
             import traceback
             traceback.print_exc()
         return EXIT.RUNTIME_ERROR
+    finally:
+        if _cli_started_ollama:
+            from videocaptioner.core.utils.ollama_manager import stop_ollama
+            stop_ollama()

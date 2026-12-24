@@ -100,6 +100,10 @@ class FasterWhisperASR(BaseASR):
             self.one_word = 0
             self.sentence = True
 
+        # 支持 device="auto" 自动优先选择 cuda
+        if self.device == "auto":
+            self.device = "cuda" if shutil.which("faster-whisper-xxl") else "cpu"
+
         # 根据设备选择程序
         if self.device == "cpu":
             if shutil.which("faster-whisper-xxl"):

@@ -22,10 +22,10 @@ from videocaptioner.core.entities import LLMServiceEnum
 from videocaptioner.ui.common.config import cfg
 from videocaptioner.ui.common.ollama_controller import ollama_controller
 from videocaptioner.ui.thread.version_checker_thread import VersionChecker
-from videocaptioner.ui.view.batch_process_interface import BatchProcessInterface
-from videocaptioner.ui.view.home_interface import HomeInterface
 from videocaptioner.ui.view.llm_logs_interface import LLMLogsInterface
 from videocaptioner.ui.view.setting_interface import SettingInterface
+from videocaptioner.ui.view.studio_interface import StudioInterface
+from videocaptioner.ui.view.subtitle_interface import SubtitleInterface
 from videocaptioner.ui.view.subtitle_style_interface import SubtitleStyleInterface
 
 LOGO_PATH = ASSETS_PATH / "logo.png"
@@ -37,11 +37,16 @@ class MainWindow(FluentWindow):
         self.initWindow()
 
         # 创建子界面
-        self.homeInterface = HomeInterface(self)
-        self.settingInterface = SettingInterface(self)
+        self.studioInterface = StudioInterface(self)
+        self.subtitleInterface = SubtitleInterface(self)
+        self.subtitleInterface.setObjectName("SubtitleInterface")
         self.subtitleStyleInterface = SubtitleStyleInterface(self)
-        self.batchProcessInterface = BatchProcessInterface(self)
         self.llmLogsInterface = LLMLogsInterface(self)
+        self.settingInterface = SettingInterface(self)
+
+        self.studioInterface.openSubtitleEditorRequested.connect(
+            self._open_subtitle_in_editor
+        )
 
         # 仅在显式开启启动检查更新时运行版本检查线程
         if cfg.get(cfg.checkUpdateAtStartUp):
@@ -73,8 +78,8 @@ class MainWindow(FluentWindow):
     def initNavigation(self):
         """初始化导航栏"""
         # 添加导航项
-        self.addSubInterface(self.homeInterface, FIF.HOME, self.tr("主页"))
-        self.addSubInterface(self.batchProcessInterface, FIF.VIDEO, self.tr("批量处理"))
+        self.addSubInterface(self.studioInterface, FIF.HOME, self.tr("工作台"))
+        self.addSubInterface(self.subtitleInterface, FIF.EDIT, self.tr("字幕微调"))
         self.addSubInterface(self.subtitleStyleInterface, FIF.FONT, self.tr("字幕样式"))
         self.addSubInterface(self.llmLogsInterface, FIF.HISTORY, self.tr("请求日志"))
 
@@ -96,7 +101,11 @@ class MainWindow(FluentWindow):
         )
 
         # 设置默认界面
-        self.switchTo(self.homeInterface)
+        self.switchTo(self.studioInterface)
+
+    def _open_subtitle_in_editor(self, subtitle_path: str, video_path: str):
+        self.subtitleInterface.load_subtitle_file(subtitle_path)
+        self.switchTo(self.subtitleInterface)
 
     def switchTo(self, interface):
         if interface.windowTitle():
@@ -107,8 +116,8 @@ class MainWindow(FluentWindow):
 
     def initWindow(self):
         """初始化窗口"""
-        self.resize(1050, 800)
-        self.setMinimumWidth(700)
+        self.resize(1180, 780)
+        self.setMinimumWidth(860)
         self.setWindowIcon(QIcon(str(LOGO_PATH)))
         self.setWindowTitle("SubGen")
 
@@ -197,6 +206,13 @@ class MainWindow(FluentWindow):
         QApplication.quit()
 
     def stop(self):
+        # 停止进行中的工作台任务
+        if hasattr(self, "studioInterface"):
+            try:
+                self.studioInterface.stop_active_job()
+            except Exception:
+                pass
+
         # 找到 FFmpeg 等子进程并关闭
         try:
             process = psutil.Process(os.getpid())

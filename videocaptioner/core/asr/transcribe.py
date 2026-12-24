@@ -126,35 +126,29 @@ def _create_whisper_api_asr(audio_path: str, config: TranscribeConfig) -> Chunke
     )
 
 
-def _create_faster_whisper_asr(audio_path: str, config: TranscribeConfig) -> ChunkedASR:
-    """Create FasterWhisper ASR instance with chunking support."""
-    asr_kwargs = {
-        "use_cache": True,
-        "need_word_time_stamp": config.need_word_time_stamp,
-        "faster_whisper_program": config.faster_whisper_program or "",
-        "language": config.transcribe_language,
-        "whisper_model": (
-            config.faster_whisper_model.value if config.faster_whisper_model else "base"
+def _create_faster_whisper_asr(audio_path: str, config: TranscribeConfig) -> FasterWhisperASR:
+    """Create FasterWhisper ASR instance directly (single-pass native VAD, no pydub MP3 re-encoding)."""
+    return FasterWhisperASR(
+        audio_input=audio_path,
+        use_cache=True,
+        need_word_time_stamp=config.need_word_time_stamp,
+        faster_whisper_program=config.faster_whisper_program or "",
+        language=config.transcribe_language,
+        whisper_model=(
+            config.faster_whisper_model.value if config.faster_whisper_model else "large-v3"
         ),
-        "model_dir": config.faster_whisper_model_dir or "",
-        "device": config.faster_whisper_device,
-        "vad_filter": config.faster_whisper_vad_filter,
-        "vad_threshold": config.faster_whisper_vad_threshold,
-        "vad_method": (
+        model_dir=config.faster_whisper_model_dir or "",
+        device=config.faster_whisper_device,
+        vad_filter=config.faster_whisper_vad_filter,
+        vad_threshold=config.faster_whisper_vad_threshold,
+        vad_method=(
             config.faster_whisper_vad_method.value
             if config.faster_whisper_vad_method
             else ""
         ),
-        "ff_mdx_kim2": config.faster_whisper_ff_mdx_kim2,
-        "one_word": config.faster_whisper_one_word,
-        "prompt": config.faster_whisper_prompt,
-    }
-    return ChunkedASR(
-        asr_class=FasterWhisperASR,
-        audio_path=audio_path,
-        asr_kwargs=asr_kwargs,
-        chunk_concurrency=1,  # 本地转录使用单线程
-        chunk_length=60 * 20,  # 每块20分钟
+        ff_mdx_kim2=config.faster_whisper_ff_mdx_kim2,
+        one_word=config.faster_whisper_one_word,
+        prompt=config.faster_whisper_prompt,
     )
 
 

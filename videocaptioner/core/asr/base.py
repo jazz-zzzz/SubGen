@@ -74,7 +74,18 @@ class BaseASR:
         self.crc32_hex = format(crc32_value, "08x")
 
     def _get_audio_duration(self) -> float:
-        """Get audio duration in seconds using pydub."""
+        """Get audio duration in seconds (fast native wave header for WAV, pydub fallback)."""
+        if isinstance(self.audio_input, str) and self.audio_input.lower().endswith(".wav"):
+            try:
+                import wave
+
+                with wave.open(self.audio_input, "rb") as wf:
+                    frames = wf.getnframes()
+                    rate = wf.getframerate()
+                    if rate > 0:
+                        return frames / float(rate)
+            except Exception:
+                pass
         if not self.file_binary:
             return 0.01
         try:

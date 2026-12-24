@@ -1,8 +1,39 @@
-"""GUI entry point — launchable via `videocaptioner` (no args) or `python -m videocaptioner.ui.main`."""
+"""GUI entry point — launchable via `subgen` or `python -m videocaptioner.ui.main`."""
 
 import os
 import platform
+import subprocess
 import sys
+
+
+def _install_no_console_window_patch() -> None:
+    """Ensure child CLI tools (ffmpeg/ffprobe/pydub/whisper) never flash console windows on Windows."""
+    if os.name != "nt":
+        return
+    if getattr(subprocess.Popen, "_subgen_patched", False):
+        return
+
+    _orig_popen = subprocess.Popen
+    _CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+
+    class _NoWindowPopen(_orig_popen):
+        _subgen_patched = True
+
+        def __init__(self, args, *pargs, **kwargs):
+            # Keep normal GUI shell openers (e.g. explorer.exe) untouched
+            exe_name = ""
+            if isinstance(args, (list, tuple)) and args:
+                exe_name = os.path.basename(str(args[0])).lower()
+            elif isinstance(args, str):
+                exe_name = os.path.basename(args.strip().split(" ")[0].strip('"')).lower()
+
+            if exe_name not in {"explorer", "explorer.exe"}:
+                flags = kwargs.get("creationflags", 0)
+                if not (flags & _CREATE_NO_WINDOW):
+                    kwargs["creationflags"] = flags | _CREATE_NO_WINDOW
+            super().__init__(args, *pargs, **kwargs)
+
+    subprocess.Popen = _NoWindowPopen  # type: ignore[misc]
 
 
 def main():
@@ -13,6 +44,8 @@ def main():
         sys.stdout = open(os.devnull, "w", encoding="utf-8")
     if sys.stderr is None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+    _install_no_console_window_patch()
 
     from PyQt5.QtCore import Qt, QTranslator
     from PyQt5.QtWidgets import QApplication

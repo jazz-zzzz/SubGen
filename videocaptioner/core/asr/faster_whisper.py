@@ -85,6 +85,7 @@ class FasterWhisperASR(BaseASR):
         self.prompt = prompt
 
         self.process = None
+        self._cancelled = False
 
         # 断句宽度
         if self.language in ["zh", "ja", "ko"]:
@@ -224,6 +225,27 @@ class FasterWhisperASR(BaseASR):
 
         return filtered_segments
 
+    def cancel(self) -> None:
+        """Terminate the running faster-whisper subprocess tree immediately."""
+        self._cancelled = True
+        proc = self.process
+        if proc is not None and proc.poll() is None:
+            try:
+                import psutil
+
+                parent = psutil.Process(proc.pid)
+                for child in parent.children(recursive=True):
+                    try:
+                        child.kill()
+                    except Exception:
+                        pass
+                parent.kill()
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
     def _run(
         self, callback: Optional[Callable[[int, str], None]] = None, **kwargs: Any
     ) -> str:
@@ -235,18 +257,19 @@ class FasterWhisperASR(BaseASR):
 
         with tempfile.TemporaryDirectory() as temp_path:
             temp_dir = Path(temp_path)
-            wav_path = temp_dir / "audio.wav"
-            output_path = wav_path.with_suffix(".srt")
-
-            if isinstance(self.audio_input, str):
-                shutil.copy2(self.audio_input, wav_path)
+            if isinstance(self.audio_input, str) and Path(self.audio_input).is_file():
+                input_audio = Path(self.audio_input)
+                self.output_dir = str(temp_dir)
+                output_path = temp_dir / f"{input_audio.stem}.srt"
+                cmd = self._build_command(str(input_audio))
             else:
+                wav_path = temp_dir / "audio.wav"
+                output_path = wav_path.with_suffix(".srt")
                 if self.file_binary:
                     wav_path.write_bytes(self.file_binary)
                 else:
                     raise ValueError("No audio data available")
-
-            cmd = self._build_command(str(wav_path))
+                cmd = self._build_command(str(wav_path))
 
             logger.debug("Faster Whisper command: %s", " ".join(cmd))
             callback(*ASRStatus.TRANSCRIBING.with_progress(5))
@@ -271,6 +294,10 @@ class FasterWhisperASR(BaseASR):
 
             # 实时处理输出
             while True:
+                if self._cancelled:
+                    self.cancel()
+                    raise InterruptedError("任务已取消")
+
                 # 检查进程状态
                 if self.process.poll() is not None:
                     # 进程已ended，Reading剩余输出
@@ -308,14 +335,22 @@ class FasterWhisperASR(BaseASR):
                         else:
                             logger.debug(line)
 
+            if self._cancelled:
+                raise InterruptedError("任务已取消")
+
             if not is_finish:
                 logger.error("Faster Whisper Error: %s", error_msg)
                 raise RuntimeError(error_msg)
 
             # 判断是否识别成功
             if not output_path.exists():
-                logger.debug("Faster Whisper 返回值: %s", self.process.returncode)
-                raise RuntimeError(f"Faster Whisper 输出文件不存在: {output_path}")
+                # Fallback: pick first generated .srt inside temp_dir
+                srt_candidates = list(temp_dir.glob("*.srt"))
+                if srt_candidates:
+                    output_path = srt_candidates[0]
+                else:
+                    logger.debug("Faster Whisper 返回值: %s", self.process.returncode)
+                    raise RuntimeError(f"Faster Whisper 输出文件不存在: {output_path}")
 
             logger.debug("Faster Whisper ASR completed")
 
